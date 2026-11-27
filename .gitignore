@@ -1,0 +1,15 @@
+# Build & IDE files
+.pio/
+build/
+*.bin
+*.elf
+*.map
+.vscode/ipch/
+
+# Credenciales locales (si se separa configuración WiFi/MQTT)
+secrets.h
+config_local.h
+
+# OS
+.DS_Store
+Thumbs.db
