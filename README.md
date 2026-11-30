@@ -1,15 +1,14 @@
-# Medidor de Radiación UV con Control de Persiana (ESP32-S3 + PlatformIO)
+# Medidor de Radiación UV con Control de Persiana (ESP32-WROOM + PlatformIO)
 
-Sistema embebido IoT basado en **ESP32-S3** para medir radiación ultravioleta con un sensor **CJMCU-GUVA-S12SD**, controlar automáticamente una persiana enrollable con un motor paso a paso **28BYJ-48** (`ULN2003A`), mostrar estado local en **LCD 16x2 I2C**, **LEDs** y **buzzer**, y publicar telemetría por **MQTT** hacia el dashboard web [uvsystem.netlify.app](https://uvsystem.netlify.app/).
+Sistema embebido IoT basado en **ESP32-WROOM-32** para medir radiación ultravioleta con un sensor **CJMCU-GUVA-S12SD**, controlar automáticamente una persiana enrollable con un motor paso a paso **28BYJ-48** (`ULN2003A`), mostrar estado local en **LCD 16x2 I2C** y **LEDs**, y publicar telemetría por **MQTT** hacia el dashboard web.
 
-## Hardware (Pines seguros para ESP32-S3)
+## Hardware (ESP32-WROOM-32)
 
-- **Microcontrolador:** ESP32-S3 (`esp32-s3-devkitc-1`)
-- **Sensor UV:** CJMCU-GUVA-S12SD (`GPIO 4` / `ADC1_CH3`)
-- **Motor 28BYJ-48 + ULN2003A:** `GPIO 15, 16, 17, 18` (`14745` pasos máx., vel `600`, acel `300`)
-- **LCD 16x2 I2C (`0x27`):** `SDA = GPIO 8`, `SCL = GPIO 9`
-- **LEDs (Verde / Amarillo / Rojo):** `GPIO 5, 6, 7`
-- **Buzzer activo 5V (transistor + 1 kΩ):** `GPIO 12`
+- **Microcontrolador:** ESP32-WROOM-32 (`esp32dev`)
+- **Sensor UV:** CJMCU-GUVA-S12SD (`GPIO 34` / `ADC1_CH6` con divisor `10 kΩ / 20 kΩ`)
+- **Motor 28BYJ-48 + ULN2003A:** `GPIO 14, 27, 26, 25` (medio paso `HALF4WIRE`: `4096` pasos/vuelta, `12288` pasos = 3 vueltas, vel `600`, acel `300`)
+- **LCD 16x2 I2C (`0x27`):** `SDA = GPIO 21`, `SCL = GPIO 22`
+- **LED RGB:** `R = GPIO 13`, `G = GPIO 32`, `B = GPIO 33` (configurable cátodo/ánodo común en `config.h`)
 
 Consulta el detalle completo en [docs/conexiones.md](docs/conexiones.md).
 
@@ -19,16 +18,21 @@ Consulta el detalle completo en [docs/conexiones.md](docs/conexiones.md).
 persiana-uv-esp32/
 ├── platformio.ini                   # Entornos PlatformIO (principal, ejemplo MQTT, calibración UV)
 ├── include/
-│   └── config.h                     # WiFi, MQTT, pines ESP32-S3, umbrales y pasos calibrados
+│   └── config.h                     # WiFi, MQTT, pines ESP32-WROOM, umbrales y pasos calibrados
 ├── lib/
-│   └── uv_guva_s12sd/               # Driver auxiliar y tabla de conversión de índice UV
+│   ├── uv_guva_s12sd/               # Sensor UV, divisor, rangos y calibración en Preferences
+│   ├── persiana_motor/              # Control del motor 28BYJ-48 (HALF4WIRE + FreeRTOS)
+│   ├── ui_local/                    # Pantalla LCD 16x2 I2C y LEDs de nivel
+│   └── mqtt_broker/                 # Gestión WiFi + cliente MQTT (broker.emqx.io)
 ├── src/
-│   └── main.cpp                     # Firmware completo (UV + Motor FreeRTOS + LCD + LEDs + Buzzer + MQTT)
+│   └── main.cpp                     # Orquestador principal (reducido y modular)
+├── dashboard/
+│   └── index.html                   # Dashboard web IoT (MQTT sobre WebSocket, sin buzzer)
 ├── examples/
 │   └── mqtt_persiana/
 │       └── main.cpp                 # Ejemplo mínimo alternativo solo motor + UV + MQTT
 ├── docs/
-│   └── conexiones.md                # Tabla completa de pines ESP32-S3
+│   └── conexiones.md                # Tabla completa de pines ESP32-WROOM
 └── tests/
     ├── calibracion_uv/
     │   └── main.cpp                 # Sketch independiente para probar y calibrar el sensor UV
@@ -45,15 +49,21 @@ pio device monitor
 ```
 
 Comandos disponibles por **Monitor Serie** (`115200` baudios) y por **MQTT** (`uv_persiana/grupo1/comando`):
-- `A` / `AUTO` — Modo automático por sensor UV (`0–3.3 V` → `0–100%`).
+- `A` / `AUTO` — Modo automático por índice UV:
+  - UV `0–2` → `0%` (`0` pasos)
+  - UV `3–5` → `25%` (`3072` pasos)
+  - UV `6–7` → `75%` (`9216` pasos)
+  - UV `≥ 8` → `100%` (`12288` pasos)
 - `M` / `MANUAL` — Modo manual.
 - `0`–`100` — Mueve la persiana a un porcentaje manual.
 - `B` / `D` / `H` — Simula nivel `BAJO` (20%), `MED` (45%) o `ALTO` (100%).
 - `P` / `STOP` — Pausa el motor en su posición actual.
-- `SILENCE` — Silencia el buzzer.
 - `ZERO` — Establece la posición actual como `0%`.
 
-### 2. Prueba y calibración del sensor UV (`esp32_test_uv`)
+### 2. Dashboard Web ([dashboard/index.html](dashboard/index.html))
+Abre `dashboard/index.html` directamente en tu navegador (o súbelo a Netlify / GitHub Pages). Se conecta por WebSocket a `broker.emqx.io:8084` usando los tópicos `uv_persiana/grupo1/datos` y `uv_persiana/grupo1/comando`.
+
+### 3. Prueba y calibración del sensor UV (`esp32_test_uv`)
 ```powershell
 pio run -e esp32_test_uv -t upload
 pio device monitor

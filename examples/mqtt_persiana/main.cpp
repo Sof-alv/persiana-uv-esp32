@@ -43,8 +43,8 @@ const long MAX_POSITION = 2000;
 // El constructor usa IN1, IN3, IN2, IN4 para HALF4WIRE.
 AccelStepper motor(AccelStepper::HALF4WIRE, PIN_MOTOR_IN1, PIN_MOTOR_IN3,
                    PIN_MOTOR_IN2, PIN_MOTOR_IN4);
-GuvaS12sdSensor uvSensor(PIN_UV_SENSOR, UV_SAMPLE_COUNT, UV_OFFSET_MV,
-                         UV_SCALE_FACTOR);
+GuvaS12sdSensor uvSensor(PIN_UV_SENSOR, UV_SAMPLE_COUNT, UV_DIVIDER_FACTOR,
+                         UV_OFFSET_V, UV_LIMIT_INFERIOR_V, UV_LIMIT_SUPERIOR_V);
 WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
 
@@ -225,7 +225,7 @@ void loop() {
     lastUv = uvSensor.read();
 
     if (autoUvMode) {
-      int desiredPercent = GuvaS12sdSensor::uvIndexToBlindPercent(
+      int desiredPercent = GuvaS12sdSensor::uvToBlindPercent(
           lastUv.uvIndex, currentBlindPercent, UV_HYSTERESIS);
       if (desiredPercent != currentBlindPercent) {
         if (desiredPercent != pendingBlindPercent) {
@@ -285,10 +285,10 @@ void loop() {
       snprintf(
           payload, sizeof(payload),
           "{\"posicion\":%ld,\"objetivo\":%ld,\"moviendo\":%s,\"modo\":\"%s\","
-          "\"uv_index\":%.2f,\"uv_mv\":%lu,\"resultado\":\"%s\"}",
+          "\"uv_index\":%.2f,\"uv_vadc\":%.3f,\"resultado\":\"%s\"}",
           state.position, state.target, state.moving ? "true" : "false",
           autoUvMode ? "auto" : "manual", lastUv.uvIndex,
-          static_cast<unsigned long>(lastUv.millivolts), state.result);
+          lastUv.vadc, state.result);
       mqtt.publish(TOPIC_STATE, payload, false);
     }
   }

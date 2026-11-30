@@ -1,29 +1,46 @@
 #pragma once
 
 #include <Arduino.h>
+#include <Preferences.h>
 
 struct UvReading {
-  uint32_t millivolts;
+  int adc;
+  float vadc;
+  float vsensor;
+  float vCorregido;
   float uvIndex;
+  bool uvValido;
+  bool medicionValida;
+  bool saturadoADC;
+  bool fueraRangoInferior;
+  bool posibleSaturacionSensor;
+  String nivel;
 };
 
 class GuvaS12sdSensor {
  public:
-  explicit GuvaS12sdSensor(uint8_t analogPin, uint8_t sampleCount = 32,
-                           int32_t offsetMv = 0, float scaleFactor = 1.0f);
+  GuvaS12sdSensor(uint8_t analogPin, uint8_t sampleCount, float dividerFactor,
+                  float offsetV, float limitInfV, float limitSupV);
 
-  void begin();
-  UvReading read() const;
+  void begin(const char* prefsNamespace = "calUV2");
+  UvReading read();
 
-  // Convierte mV de salida del CJMCU-GUVA-S12SD a índice UV (0.0 - 11.0+)
-  static float millivoltsToUvIndex(uint32_t mv);
+  bool calibrateRef(float uvRef, const UvReading& lastReading);
+  void resetCalibration();
+  void printStats(const UvReading& lastReading) const;
 
-  // Calcula el porcentaje de cierre de persiana (0, 25, 50, 75, 100) con histéresis
-  static int uvIndexToBlindPercent(float uvIndex, int currentPercent, float hysteresis = 0.35f);
+  float getFactorUV() const { return factorUV_; }
+
+  static String classifyUv(float uv);
+  static int uvToBlindPercent(float uv, int currentPercent, float hysteresis = 0.20f);
 
  private:
   uint8_t pin_;
   uint8_t samples_;
-  int32_t offsetMv_;
-  float scaleFactor_;
+  float dividerFactor_;
+  float offsetV_;
+  float limitInfV_;
+  float limitSupV_;
+  float factorUV_ = 0.0f;
+  Preferences prefs_;
 };
